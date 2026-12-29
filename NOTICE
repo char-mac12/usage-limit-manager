@@ -1,0 +1,6 @@
+Usage Limit Manager
+
+server/usage-api.js and the duration formatting in public/format.js are adapted
+from wrangler-usage-limits by Charlie Goldstraw
+(https://github.com/goldstraw/wrangler-usage-limits), licensed under the Apache
+License, Version 2.0.
