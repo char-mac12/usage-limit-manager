@@ -180,3 +180,24 @@ test('no alarming forecast in the first 30 minutes of a window', () => {
   assert.equal(fc.hitsAt, null);
   assert.equal(fc.pace, 'ok');
 });
+
+import { weekWindows } from './tracker.js';
+
+test('weekWindows lists the last 7 days of windows plus the open one', () => {
+  const s = emptyState();
+  const tasks = [{ id: 't1', name: 'Recipe app' }];
+  recordFetch(s, fetched(0), board({ a: { usd: 0, task: 't1' } }, tasks), T0);
+  recordFetch(s, fetched(60), board({ a: { usd: 2, task: 't1' } }, tasks), T0 + HOUR);
+  // the window closes and a new one opens
+  recordFetch(s, fetched(5, { fiveReset: RESET + 5 * HOUR }), board({ a: { usd: 2, task: 't1' } }, tasks), RESET + MIN);
+  const ww = weekWindows(s, board({}, tasks), RESET + 2 * MIN);
+  assert.equal(ww.length, 2);
+  assert.equal(ww[0].open, false);
+  assert.equal(ww[0].start, RESET - 5 * HOUR);
+  assert.equal(ww[0].peak, 60);
+  assert.deepEqual(ww[0].tasks.map((t) => [t.name, t.pct]), [['Recipe app', 60]]);
+  assert.equal(ww[1].open, true);
+  assert.equal(ww[1].peak, 5);
+  // a week later the closed one has dropped off
+  assert.equal(weekWindows(s, board({}, tasks), RESET + 8 * 24 * HOUR).filter((x) => !x.open).length, 0);
+});

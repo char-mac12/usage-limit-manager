@@ -8,6 +8,7 @@
 import { formatDuration, toneFor, elapsedFraction, forecastText, ago, pct, clock, money, multiple } from './format.js';
 import { windowChart, heatmap, modelBar } from './charts.js';
 import { decideAlerts, emptyMemory } from './alerts.js';
+import { weekTimeline, weekSummary, taskTotalsList } from './week.js';
 
 const STATE_KEY = 'usageLimitManager';
 const VIEW_ID = 'usage';
@@ -344,6 +345,13 @@ function render(root, api, ui) {
   ));
   page.append(section('This week', null, shareRows(s.thisWeek, { withSessions: false })));
   page.append(section('Hungriest sessions this week', 'And the pull requests each one opened.', hungriest(s)));
+  const ww = s.weekWindows || [];
+  page.append(section(
+    'Your week in 5-hour windows',
+    weekSummary(ww, now),
+    weekTimeline(ww, { now, warn: s.warnPercent }),
+    taskTotalsList(ww),
+  ));
   page.append(section('When you use Claude', 'Rises in the 5-hour limit by weekday and hour, over the last 4 weeks, in your local time.', heatmap(s.hourly || [])));
   page.append(section('History', historySummary(s.history, now), historyStrip(s.history)));
   root.append(page);

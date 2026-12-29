@@ -1,6 +1,6 @@
 {
   "name": "usage-limit-manager",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "description": "Tracks your Claude 5-hour and weekly usage limits: which tasks and sessions used them, when you will run out, and history. Can pause sessions near the limit and wake them after the reset.",

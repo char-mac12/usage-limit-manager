@@ -13,7 +13,7 @@ import { createProducedScanner, summarizeProduced } from './produced.js';
 export const dir = fileURLToPath(new URL('..', import.meta.url));
 
 export const ID = 'usage-limit-manager';
-export const VERSION = '0.2.2';
+export const VERSION = '0.2.3';
 export const STATE_KEY = 'usageLimitManager';
 export const DEFAULT_POLL_MINUTES = 2;
 export const DEFAULT_WARN_PERCENT = 75;

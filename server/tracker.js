@@ -411,7 +411,42 @@ export function view(state, board, now) {
       tasks: Object.entries(h.byTask).map(([id, pct]) => ({ name: taskName(id, board.taskNames, state), pct })).sort((a, b) => b.pct - a.pct),
     })),
     weeks: state.weeks,
+    weekWindows: weekWindows(state, board, now),
   };
+}
+
+// The last 7 days of 5-hour windows, closed and current, placed in time.
+export function weekWindows(state, board, now) {
+  const WINDOW = 5 * HOUR;
+  const since = now - 7 * DAY;
+  const out = [];
+  for (const h of state.history) {
+    if (h.resetsAt < since) continue;
+    out.push({
+      start: h.resetsAt - WINDOW,
+      end: h.resetsAt,
+      peak: h.peak,
+      hit: h.hit,
+      open: false,
+      tasks: Object.entries(h.byTask).map(([id, pct]) => ({ taskId: id, name: taskName(id, board.taskNames, state), pct })).sort((a, b) => b.pct - a.pct),
+      outside: h.outside || 0,
+      untracked: h.untracked || 0,
+    });
+  }
+  const five = state.buckets.five_hour;
+  if (five && five.resetsAt > now - WINDOW) {
+    out.push({
+      start: five.resetsAt - WINDOW,
+      end: five.resetsAt,
+      peak: round1(five.peak),
+      hit: five.peak >= 100,
+      open: true,
+      tasks: Object.entries(byTask(five.byCard, state.cards)).map(([id, pct]) => ({ taskId: id, name: taskName(id, board.taskNames, state), pct: round1(pct) })).sort((a, b) => b.pct - a.pct),
+      outside: round1(five.outside),
+      untracked: round1(five.untracked),
+    });
+  }
+  return out.sort((a, b) => a.start - b.start);
 }
 
 // The one-word answer to "is there room for a big job right now?".
