@@ -24,7 +24,7 @@ export function windowChart({ series, forecast, warn, now }) {
   const yMax = Math.max(100, forecast.projectedAtReset || 0, ...series.map((p) => p.pct)) > 100 ? 120 : 100;
   const x = (t) => PAD.l + ((Math.min(end, Math.max(start, t)) - start) / (end - start)) * (W - PAD.l - PAD.r);
   const y = (v) => PAD.t + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - PAD.t - PAD.b);
-  root.setAttribute('aria-label', `5-hour window: ${pct(forecast.percent)} used, projected ${pct(forecast.projectedAtReset)} at reset`);
+  root.setAttribute('aria-label', `${forecast.key === 'seven_day' ? 'Weekly' : '5-hour'} window: ${pct(forecast.percent)} used, projected ${pct(forecast.projectedAtReset)} at reset`);
 
   for (const v of [0, 50, 100]) {
     root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(v), y2: y(v), class: v === 100 ? 'ulm-c-limit' : 'ulm-c-grid' }));
@@ -33,13 +33,34 @@ export function windowChart({ series, forecast, warn, now }) {
     root.append(label);
   }
   if (warn && warn < 100) root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(warn), y2: y(warn), class: 'ulm-c-warn' }));
-  for (let t = Math.ceil(start / HOUR) * HOUR; t <= end; t += HOUR) {
-    const label = svg('text', { x: x(t), y: H - 6, class: 'ulm-c-axis', 'text-anchor': 'middle' });
-    label.textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    root.append(label);
+  if (end - start > 2 * 24 * HOUR) {
+    // A week: a tick and weekday at each local midnight.
+    const d = new Date(start);
+    d.setHours(24, 0, 0, 0);
+    for (let t = d.getTime(); t < end; t = new Date(new Date(t).setHours(24, 0, 0, 0)).getTime()) {
+      root.append(svg('line', { x1: x(t), x2: x(t), y1: PAD.t, y2: H - PAD.b, class: 'ulm-c-grid' }));
+      const label = svg('text', { x: x(t + 12 * HOUR), y: H - 6, class: 'ulm-c-axis', 'text-anchor': 'middle' });
+      label.textContent = new Date(t).toLocaleDateString([], { weekday: 'short' });
+      if (t + 12 * HOUR < end) root.append(label);
+    }
+  } else {
+    for (let t = Math.ceil(start / HOUR) * HOUR; t <= end; t += HOUR) {
+      const label = svg('text', { x: x(t), y: H - 6, class: 'ulm-c-axis', 'text-anchor': 'middle' });
+      label.textContent = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      root.append(label);
+    }
   }
 
   const pts = series.filter((p) => p.t >= start && p.t <= end);
+  // Before tracking started there are no points: join the window's start to
+  // the first one with a faint line, rather than leave a gap.
+  if (pts.length && pts[0].t - start > 30 * 60_000 && pts[0].pct > 0) {
+    const gap = svg('line', { x1: x(start), y1: y(0), x2: x(pts[0].t), y2: y(pts[0].pct), class: 'ulm-c-gap' });
+    const tip = svg('title');
+    tip.textContent = 'Before tracking started';
+    gap.append(tip);
+    root.append(gap);
+  }
   if (pts.length) {
     const area = `M${x(pts[0].t)},${y(0)} ${pts.map((p) => `L${x(p.t)},${y(p.pct)}`).join(' ')} L${x(pts[pts.length - 1].t)},${y(0)} Z`;
     root.append(svg('path', { d: area, class: 'ulm-c-area' }));

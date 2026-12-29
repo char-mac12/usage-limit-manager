@@ -201,3 +201,16 @@ test('weekWindows lists the last 7 days of windows plus the open one', () => {
   // a week later the closed one has dropped off
   assert.equal(weekWindows(s, board({}, tasks), RESET + 8 * 24 * HOUR).filter((x) => !x.open).length, 0);
 });
+
+test('the weekly series is thinned and kept to the current week', () => {
+  const s = emptyState();
+  recordFetch(s, fetched(0, { week: 10 }), board({}), T0);
+  recordFetch(s, fetched(0, { week: 10.2 }), board({}), T0 + 2 * MIN); // no move: skipped
+  recordFetch(s, fetched(0, { week: 12 }), board({}), T0 + 4 * MIN); // moved: kept
+  recordFetch(s, fetched(0, { week: 12.1 }), board({}), T0 + 40 * MIN); // half an hour on: kept
+  const v = view(s, board({}), T0 + 40 * MIN);
+  assert.deepEqual(v.weekSeries.map((p) => p.pct), [10, 12, 12.1]);
+  // a new week starts a new series
+  recordFetch(s, fetched(0, { week: 1, weekReset: T0 + 10 * 24 * HOUR }), board({}), T0 + 41 * MIN);
+  assert.deepEqual(view(s, board({}), T0 + 41 * MIN).weekSeries.map((p) => p.pct), [1]);
+});

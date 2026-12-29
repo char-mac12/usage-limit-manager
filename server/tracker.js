@@ -51,6 +51,9 @@ export function emptyState() {
     queue: {},
     // { taskId: { pct, action } }: a task's ceiling as a share of one 5-hour window.
     budgets: {},
+    // [{ t, pct, reset }]: the weekly limit over time, thinned to a point every
+    // half hour (or on a move of a point or more), for the weekly chart.
+    weekSeries: [],
   };
 }
 
@@ -72,7 +75,7 @@ export function normalizeState(raw) {
   for (const key of ['cards', 'taskNames', 'hourly', 'queue', 'budgets']) {
     if (raw[key] && typeof raw[key] === 'object' && !Array.isArray(raw[key])) s[key] = raw[key];
   }
-  for (const key of ['history', 'weeks', 'recent']) {
+  for (const key of ['history', 'weeks', 'recent', 'weekSeries']) {
     if (Array.isArray(raw[key])) s[key] = raw[key];
   }
   return s;
@@ -246,6 +249,12 @@ export function recordFetch(state, res, board, now) {
   const week = res.windows.find((w) => w.key === 'seven_day');
   state.samples.push({ t: now, five: five?.percent ?? null, fiveReset: five?.resetsAt ?? null, week: week?.percent ?? null });
   state.samples = state.samples.filter((x) => now - x.t <= SAMPLE_KEEP_MS);
+  if (week) {
+    const last = state.weekSeries[state.weekSeries.length - 1];
+    const moved = !last || Math.abs(week.percent - last.pct) >= 1 || last.reset == null || Math.abs((week.resetsAt ?? 0) - last.reset) > SAME_WINDOW_MS;
+    if (moved || now - last.t >= 30 * MINUTE) state.weekSeries.push({ t: now, pct: week.percent, reset: week.resetsAt ?? null });
+    state.weekSeries = state.weekSeries.filter((x) => now - x.t <= 8 * DAY);
+  }
   state.recent = state.recent.filter((x) => now - x.t <= LIVE_MS);
   for (const h of Object.keys(state.hourly)) if (now - Number(h) > HOURLY_KEEP_MS) delete state.hourly[h];
 
@@ -364,6 +373,15 @@ function windowSeries(state, five) {
     .map((x) => ({ t: x.t, pct: x.five }));
 }
 
+// The current weekly window's points.
+function weekSeriesFor(state) {
+  const week = state.latest?.windows?.find((w) => w.key === 'seven_day');
+  if (!week?.resetsAt) return [];
+  return state.weekSeries
+    .filter((x) => x.reset != null && Math.abs(x.reset - week.resetsAt) <= SAME_WINDOW_MS)
+    .map((x) => ({ t: x.t, pct: x.pct }));
+}
+
 // Each task's use of the current 5-hour window against its budget.
 export function budgetStatus(state, names) {
   const five = state.buckets.five_hour;
@@ -401,6 +419,7 @@ export function view(state, board, now) {
     thisWeek: shareList(state.buckets.seven_day, state, board.taskNames),
     cardShare,
     series: windowSeries(state, fiveWin),
+    weekSeries: weekSeriesFor(state),
     live: liveBurn(state, board, now),
     weekTop,
     hourly: Object.entries(state.hourly).map(([t, pct]) => ({ t: Number(t), pct })),

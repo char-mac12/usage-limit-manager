@@ -333,6 +333,9 @@ function render(root, api, ui) {
   if (s.forecast?.five_hour) {
     page.append(section('This 5-hour window', null, windowChart({ series: s.series || [], forecast: s.forecast.five_hour, warn: s.warnPercent, now })));
   }
+  if (s.forecast?.seven_day) {
+    page.append(section('This week', 'The weekly limit since it last reset, with the projection to its reset.', windowChart({ series: s.weekSeries || [], forecast: s.forecast.seven_day, warn: s.warnPercent, now })));
+  }
 
   page.append(section('Live now', 'Sessions using the limit right now, and how fast (share of the 5-hour limit per hour, over the last 15 minutes).', liveSection(s, api)));
   if (s.queue?.length) page.append(section('Paused until the reset', 'These are woken with a message when the window resets.', queueSection(s, api)));
@@ -343,7 +346,7 @@ function render(root, api, ui) {
     modelBar(s.thisWindow.models || []),
     shareRows(s.thisWindow, { withSessions: true, budgets: s.budgets || [], api, ui }),
   ));
-  page.append(section('This week', null, shareRows(s.thisWeek, { withSessions: false })));
+  page.append(section('Who used this week', null, shareRows(s.thisWeek, { withSessions: false })));
   page.append(section('Hungriest sessions this week', 'And the pull requests each one opened.', hungriest(s)));
   const ww = s.weekWindows || [];
   page.append(section(
