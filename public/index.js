@@ -173,12 +173,13 @@ function budgetEditor(task, budget, api, done) {
 function shareRows(share, { withSessions, budgets, api, ui }) {
   const list = el('div', 'ulm-shares');
   const budgetOf = new Map((budgets || []).map((b) => [b.taskId, b]));
-  const max = Math.max(1, ...share.tasks.map((t) => Math.max(t.pct, budgetOf.get(t.taskId)?.budget || 0)), share.outside, share.untracked);
+  // Bars are drawn against the whole limit, like the meters: a full bar is 100%.
+  const max = 100;
   const row = (name, value, cls = '', extra = null, mark = null) => {
     const r = el('div', `ulm-share ${cls}`);
     const bar = el('div', 'ulm-share-bar');
     const fill = el('div', 'ulm-share-fill');
-    fill.style.width = `${(value / max) * 100}%`;
+    fill.style.width = `${Math.min(100, (value / max) * 100)}%`;
     bar.append(fill);
     if (mark != null) {
       const m = el('div', 'ulm-share-mark');

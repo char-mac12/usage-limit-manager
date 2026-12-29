@@ -12,7 +12,7 @@ import { spendSummary } from './value.js';
 export const dir = fileURLToPath(new URL('..', import.meta.url));
 
 export const ID = 'usage-limit-manager';
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 export const STATE_KEY = 'usageLimitManager';
 export const DEFAULT_POLL_MINUTES = 2;
 export const DEFAULT_WARN_PERCENT = 75;
