@@ -1,6 +1,18 @@
 # Usage Limit Manager
 
-An [Agent Wrangler](https://github.com/PortSwigger/agent-wrangler) extension for people on a Claude subscription (Pro or Max). It tracks your **5-hour** and **weekly** usage limits, shows what used them and when you'll run out, and can pause sessions near the limit and wake them after the reset.
+An [Agent Wrangler](https://github.com/PortSwigger/agent-wrangler) extension for people on a Claude subscription (Pro or Max).
+
+## What this does
+
+On a subscription, the real limit isn't money: it's the **5-hour** and **weekly** usage windows. Agent Wrangler shows what each session would have cost on the API, but not how close you are to being cut off, or which session got you there. This extension adds a **Usage** tab that:
+
+- shows both limits live, with a forecast of when you'll run out at the current pace,
+- works out which tasks and sessions used each window, and what they shipped for it,
+- lets you set a budget per task, and pause sessions until the limit resets (by hand, on a budget, or automatically at a level you choose), then wakes them up again afterwards.
+
+![The limits, the current 5-hour window and the week](docs/overview.png)
+
+*Screenshots use made-up projects and numbers.*
 
 ## What you get
 
@@ -8,17 +20,26 @@ An [Agent Wrangler](https://github.com/PortSwigger/agent-wrangler) extension for
 
 - **Meters** for both limits, each with a marker showing how far through the window you are, the reset time and a forecast ("at this pace you run out around 3:40pm, 1h 20m before it resets"). The weekly meter also shows how last week went. The first 30 minutes of a 5-hour window, and the first 12 hours of a weekly one, show progress without a forecast: the rate that early is mostly noise.
 - **Value this month:** the API-equivalent cost of your Agent Wrangler sessions compared with what your plan costs ("$143, 7× your $20 plan").
-- **A chart of the current 5-hour window:** used % over time, with a dotted projection to the reset and the warning and 100% lines.
+- **Charts of the current 5-hour window and the current week:** used % over time, with a dotted projection to the reset and the warning and 100% lines.
 - **Live now:** the sessions using the limit right now and how fast (% per hour), each with a **Pause until reset** button.
 - **Paused until the reset:** sessions waiting for the window to refresh, with **Resume now** and **Forget**.
 - **Who used this window:**
   - A split by model (Opus, Sonnet and so on).
   - Each task and session's share of the limit.
   - A **budget** per task. Set it from a task row: a share of a 5-hour window, set to **Warn** or **Pause**.
-- **This week:** the share of the weekly limit each task used.
-- **Hungriest sessions this week**, with their PR state (merged, open, closed or none).
+- **Who used this week:** the share of the weekly limit each task used.
+
+![Live now, who used this window with budgets, and who used this week](docs/who.png)
+
+- **Hungriest sessions this week**, with the pull requests each one opened and how many merged. These are read from the session's own transcript, so they're found even when Agent Wrangler didn't record a PR link.
+
+![Hungriest sessions and their PRs](docs/hungriest.png)
+
+- **Your week in 5-hour windows:** each day as a timeline of the windows you opened and how full each got, plus how many windows' worth each task used.
 - **When you use Claude:** a heatmap of usage by weekday and hour over the last 4 weeks.
 - **History:** one bar per closed 5-hour window, red where you hit the limit. Hover over a bar to see what used it.
+
+![Your week in 5-hour windows, and the usage heatmap](docs/week.png)
 
 **Elsewhere on the board:**
 
@@ -51,7 +72,7 @@ Codex sessions aren't counted. Their limits belong to a ChatGPT plan, which this
 
 The extension calls the endpoint Claude Code's own `/usage` command reads (`https://api.anthropic.com/api/oauth/usage`), using the claude.ai login Claude Code already has: `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`), or the login keychain on macOS. It only reads the login and never refreshes it, because any running Claude session keeps it fresh. The token is sent only to `api.anthropic.com`. The endpoint is undocumented, so it may change.
 
-The value meter uses Agent Wrangler's own spend figures (`usage:read`). The PR states come from the links Agent Wrangler already tracks (`links:read`).
+The value meter uses Agent Wrangler's own spend figures (`usage:read`). PRs come from each session's Claude Code transcripts (`~/.claude/projects/…`), with their state from Agent Wrangler's PR records (`links:read`).
 
 State is kept in `<AW_DATA_DIR>/usage-limit-manager.json` (by default `~/.agent-wrangler/usage-limit-manager.json`). Uninstalling the extension doesn't delete this file.
 
