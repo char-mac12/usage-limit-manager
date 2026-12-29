@@ -219,7 +219,18 @@ function hungriest(s) {
   for (const r of s.weekTop) {
     const row = el('div', 'ulm-row');
     const outcome = el('span', 'ulm-row-actions');
-    if (r.pr) {
+    const p = r.produced;
+    if (p && !p.shared && p.total > 0) {
+      const parts = [`${p.total} PR${p.total === 1 ? '' : 's'}`];
+      if (p.merged) parts.push(`${p.merged} merged`);
+      if (p.open) parts.push(`${p.open} open`);
+      const a = el('a', `ulm-tag ${p.merged ? 'pr-merged' : 'pr-open'}`, parts.join(' · '));
+      a.href = p.latest.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.title = `Opened by this session${p.repos.length ? ` in ${p.repos.join(', ')}` : ''}. Latest: #${p.latest.number}${p.latest.title ? ` ${p.latest.title}` : ''}`;
+      outcome.append(a);
+    } else if (r.pr) {
       const a = el('a', `ulm-tag pr-${r.pr.state}`, `PR${r.pr.number ? ` #${r.pr.number}` : ''} ${r.pr.state}`);
       a.href = r.pr.url;
       a.target = '_blank';
@@ -227,7 +238,14 @@ function hungriest(s) {
       if (r.pr.title) a.title = r.pr.title;
       outcome.append(a);
     } else {
-      outcome.append(el('span', 'ulm-tag is-muted', r.onBoard ? 'no PR' : 'archived'));
+      let label = 'archived';
+      let title = 'No longer on the board';
+      if (r.onBoard && p?.shared) { label = '–'; title = 'Shares its folder with another session, so its PRs can\'t be told apart'; }
+      else if (r.onBoard && !p) { label = '…'; title = 'Reading its transcript'; }
+      else if (r.onBoard) { label = 'no PRs'; title = 'It opened no pull requests'; }
+      const tag = el('span', 'ulm-tag is-muted', label);
+      tag.title = title;
+      outcome.append(tag);
     }
     row.append(el('span', 'ulm-row-name', r.label), el('span', 'ulm-row-meta', r.task), el('span', 'ulm-row-num', pct(r.pct)), outcome);
     list.append(row);
@@ -325,7 +343,7 @@ function render(root, api, ui) {
     shareRows(s.thisWindow, { withSessions: true, budgets: s.budgets || [], api, ui }),
   ));
   page.append(section('This week', null, shareRows(s.thisWeek, { withSessions: false })));
-  page.append(section('Hungriest sessions this week', 'And what they produced.', hungriest(s)));
+  page.append(section('Hungriest sessions this week', 'And the pull requests each one opened.', hungriest(s)));
   page.append(section('When you use Claude', 'Rises in the 5-hour limit by weekday and hour, over the last 4 weeks, in your local time.', heatmap(s.hourly || [])));
   page.append(section('History', historySummary(s.history, now), historyStrip(s.history)));
   root.append(page);

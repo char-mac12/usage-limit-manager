@@ -98,6 +98,7 @@ export function boardSnapshot(graph) {
       taskId: assignments[s.sessionId] || ADHOC,
       model: modelFamily(s.currentModel || s.model),
       status: s.status || null,
+      cwd: s.cwd || null,
     };
   }
   const taskNames = {};

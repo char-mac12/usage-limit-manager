@@ -5,6 +5,7 @@ import {
   boardSnapshot, recordFetch, view, headroom, setBudget, enqueue, pausesDue, resumesDue,
 } from './tracker.js';
 import { spendSummary } from './value.js';
+import { createProducedScanner, summarizeProduced } from './produced.js';
 
 // The extension manifest (agent-wrangler docs/extensions.md). `dir` is the repo
 // root so the board half's files resolve inside `<dir>/public/`; for an installed
@@ -12,7 +13,7 @@ import { spendSummary } from './value.js';
 export const dir = fileURLToPath(new URL('..', import.meta.url));
 
 export const ID = 'usage-limit-manager';
-export const VERSION = '0.2.1';
+export const VERSION = '0.2.2';
 export const STATE_KEY = 'usageLimitManager';
 export const DEFAULT_POLL_MINUTES = 2;
 export const DEFAULT_WARN_PERCENT = 75;
@@ -142,6 +143,34 @@ export function createPoller({ fetcher = fetchUsage, clock = () => Date.now() } 
 
 const poller = createPoller();
 
+// What the week's hungriest sessions produced, read from their transcripts
+// after each poll. A folder shared by several Claude cards can't be split
+// between them, so those are marked `shared` instead.
+const scanner = createProducedScanner();
+const produced = new Map();
+let scanning = false;
+async function refreshProduced(host) {
+  if (scanning || !poller.graph) return;
+  scanning = true;
+  try {
+    const board = boardSnapshot(poller.graph);
+    const v = view(host.stores.usage.state, board, Date.now());
+    const byCwd = new Map();
+    for (const c of Object.values(board.cards)) if (c.cwd) byCwd.set(c.cwd, (byCwd.get(c.cwd) || 0) + 1);
+    for (const row of v.weekTop) {
+      const cwd = board.cards[row.sessionId]?.cwd;
+      if (!cwd) continue;
+      if (byCwd.get(cwd) > 1) { produced.set(row.sessionId, { shared: true }); continue; }
+      const found = await scanner.scan(cwd);
+      produced.set(row.sessionId, summarizeProduced(found, (url) => { try { return host.links.prObservation(url); } catch { return null; } }));
+    }
+  } catch (err) {
+    host.log(`PR scan failed: ${err.message}`);
+  } finally {
+    scanning = false;
+  }
+}
+
 // The best state among a session's PR links: merged beats open beats closed.
 const PR_RANK = { merged: 3, open: 2, closed: 1 };
 function prFor(host, sessionId) {
@@ -163,7 +192,10 @@ function prFor(host, sessionId) {
 function stateFor(host, graph) {
   const board = boardSnapshot(graph);
   const v = view(host.stores.usage.state, board, Date.now());
-  for (const row of v.weekTop) row.pr = row.onBoard ? prFor(host, row.sessionId) : null;
+  for (const row of v.weekTop) {
+    row.pr = row.onBoard ? prFor(host, row.sessionId) : null;
+    row.produced = produced.get(row.sessionId) || null;
+  }
   return {
     ...v,
     warnPercent: warnPercent(host.settings.get('warnPercent')),
@@ -312,7 +344,11 @@ export default {
     return { [STATE_KEY]: stateFor(host, graph) };
   },
 
-  sweeps: [{ id: 'poll', everyMs: 5_000, run: ({ host }) => poller.tick(host) }],
+  sweeps: [
+    { id: 'poll', everyMs: 5_000, run: ({ host }) => poller.tick(host) },
+    // Off the poll's path: a first read of a big transcript takes a while.
+    { id: 'produced', everyMs: 120_000, run: ({ host }) => { refreshProduced(host); } },
+  ],
 
   board: { client: 'public/index.js', styles: 'public/styles.css' },
 };
