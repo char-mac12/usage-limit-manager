@@ -125,7 +125,7 @@ const getUsageBudgetTool = {
 export default {
   id: ID,
   label: 'Usage Limit Manager',
-  version: '0.1.0',
+  version: '0.1.1',
   description: 'Tracks your Claude 5-hour and weekly usage limits: which tasks and sessions used them, when you will run out, and history.',
   help: 'Adds a Usage view to the rail and a share-of-window pill to each Claude card. It reads the claude.ai login Claude Code already has (~/.claude/.credentials.json, or the macOS keychain) and asks Anthropic for the account\'s usage, the same figures /usage shows. Per-session shares are estimates: each rise in the limit is split between the sessions that were spending at the time, and a rise while nothing on the board was working is counted as use outside Agent Wrangler.',
   author: 'char-mac12',
@@ -177,7 +177,7 @@ export default {
     return { [STATE_KEY]: stateFor(host, graph) };
   },
 
-  sweeps: [{ id: 'poll', everyMs: 30_000, run: ({ host }) => poller.tick(host) }],
+  sweeps: [{ id: 'poll', everyMs: 5_000, run: ({ host }) => poller.tick(host) }],
 
   board: { client: 'public/index.js', styles: 'public/styles.css' },
 };

@@ -117,7 +117,7 @@ function render(root, api) {
     status.textContent = `Updated ${ago(s.latest.fetchedAt, now)}${s.latest.ok ? '' : ` · ⚠ ${s.latest.error}`}`;
     if (!s.latest.ok) status.classList.add('is-error');
   } else {
-    status.textContent = 'Waiting for the first figures…';
+    status.textContent = 'Fetching your usage… the first figures arrive within a few seconds.';
   }
   const refresh = el('button', 'ghost ulm-refresh', 'Refresh');
   refresh.type = 'button';
