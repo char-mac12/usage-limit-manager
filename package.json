@@ -1,9 +1,9 @@
 {
   "name": "usage-limit-manager",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Tracks your Claude 5-hour and weekly usage limits in Agent Wrangler: which tasks and sessions used them, when you will run out, and history.",
+  "description": "Tracks your Claude 5-hour and weekly usage limits: which tasks and sessions used them, when you will run out, and history. Can pause sessions near the limit and wake them after the reset.",
   "license": "Apache-2.0",
   "scripts": {
     "test": "node --test 'server/*.test.js' 'public/*.test.js'"
@@ -11,12 +11,18 @@
   "wranglerExtension": {
     "id": "usage-limit-manager",
     "label": "Usage Limit Manager",
-    "description": "Tracks your Claude 5-hour and weekly usage limits: which tasks and sessions used them, when you will run out, and history.",
+    "description": "Tracks your Claude 5-hour and weekly usage limits: which tasks and sessions used them, when you will run out, and history. Can pause sessions near the limit and wake them after the reset.",
     "author": "char-mac12",
     "requires": [
-      "board:rebuild"
+      "board:rebuild",
+      "usage:read",
+      "links:read",
+      "sessions:interrupt",
+      "deliver"
     ],
-    "engines": { "wranglerApi": "^2.0.0" }
+    "engines": {
+      "wranglerApi": "^2.0.0"
+    }
   },
   "engines": {
     "node": ">=20"

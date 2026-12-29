@@ -1,18 +1,45 @@
 # Usage Limit Manager
 
-An [Agent Wrangler](https://github.com/PortSwigger/agent-wrangler) extension for people on a Claude subscription (Pro or Max). It tracks your **5-hour** and **weekly** usage limits and shows which tasks and sessions used them, when you'll run out at your current pace, and how your usage has looked over time.
+An [Agent Wrangler](https://github.com/PortSwigger/agent-wrangler) extension for people on a Claude subscription (Pro or Max). It tracks your **5-hour** and **weekly** usage limits, shows what used them and when you'll run out, and can pause sessions near the limit and wake them after the reset.
 
 ## What you get
 
-- **A Usage view in the rail.**
-  - A meter for each limit, with a marker showing how far through the window you are.
-  - The reset time for each limit, and a forecast such as "at this pace you run out around 3:40pm, 1h 20m before it resets".
-  - **This 5-hour window:** the share of the limit each task and session used.
-  - **This week:** the same split per task.
-  - **History:** one bar per closed 5-hour window, red where you hit the limit. Hover over a bar to see what used it.
-- **A rail badge** with the highest limit's percentage, once either limit passes the warning level (75% by default).
-- **A pill on each Claude card** (`5h 12%`) showing that session's share of the current 5-hour window.
-- **A `get_usage_budget` tool for agents.** It answers *room*, *tight* or *wait*, with a reason, so an agent can check before starting long work or spawning sub-agents.
+**A Usage view in the rail:**
+
+- **Meters** for both limits, each with a marker showing how far through the window you are, the reset time and a forecast ("at this pace you run out around 3:40pm, 1h 20m before it resets"). The weekly meter also shows how last week went. The first 30 minutes of a 5-hour window, and the first 12 hours of a weekly one, show progress without a forecast: the rate that early is mostly noise.
+- **Value this month:** the API-equivalent cost of your Agent Wrangler sessions compared with what your plan costs ("$143, 7× your $20 plan").
+- **A chart of the current 5-hour window:** used % over time, with a dotted projection to the reset and the warning and 100% lines.
+- **Live now:** the sessions using the limit right now and how fast (% per hour), each with a **Pause until reset** button.
+- **Paused until the reset:** sessions waiting for the window to refresh, with **Resume now** and **Forget**.
+- **Who used this window:**
+  - A split by model (Opus, Sonnet and so on).
+  - Each task and session's share of the limit.
+  - A **budget** per task. Set it from a task row: a share of a 5-hour window, set to **Warn** or **Pause**.
+- **This week:** the share of the weekly limit each task used.
+- **Hungriest sessions this week**, with their PR state (merged, open, closed or none).
+- **When you use Claude:** a heatmap of usage by weekday and hour over the last 4 weeks.
+- **History:** one bar per closed 5-hour window, red where you hit the limit. Hover over a bar to see what used it.
+
+**Elsewhere on the board:**
+
+- **A rail badge** with the highest limit's percentage once either limit passes the warning level.
+- **Alerts** in the board's notifications:
+  - When a limit passes the warning level, and when it passes 90%. The 90% alert stays up until you dismiss it.
+  - When a task goes over its budget.
+  - When a session is paused automatically.
+  - When the 5-hour window resets after a busy window.
+- **A pill on each Claude card:** `5h 12%` (its share of the current window), or `⏸ until reset` while it's paused.
+- **A `get_usage_budget` tool for agents.** It answers *room*, *tight* or *wait*, with a reason, the session's own share, and its task's budget, so an agent can check before starting long work or spawning sub-agents.
+
+## Pausing
+
+A pause presses Escape once in a session that's working and queues the session. When the 5-hour window resets (or the weekly one, if that's what ran out), each queued session that is idle gets the message *"Your Claude usage window has reset… Carry on with what you were doing."* A session someone has already restarted is just taken off the queue. Sessions are paused:
+
+- when you press **Pause until reset**,
+- when a task with a **Pause** budget goes over it (only that task's working sessions are paused),
+- when the 5-hour limit reaches **Auto-pause at (%)**, if you've set it. Then every working Claude session is paused.
+
+Each session is paused at most once per window, so you can carry on by hand.
 
 ## How shares are worked out
 
@@ -24,6 +51,8 @@ Codex sessions aren't counted. Their limits belong to a ChatGPT plan, which this
 
 The extension calls the endpoint Claude Code's own `/usage` command reads (`https://api.anthropic.com/api/oauth/usage`), using the claude.ai login Claude Code already has: `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`), or the login keychain on macOS. It only reads the login and never refreshes it, because any running Claude session keeps it fresh. The token is sent only to `api.anthropic.com`. The endpoint is undocumented, so it may change.
 
+The value meter uses Agent Wrangler's own spend figures (`usage:read`). The PR states come from the links Agent Wrangler already tracks (`links:read`).
+
 State is kept in `<AW_DATA_DIR>/usage-limit-manager.json` (by default `~/.agent-wrangler/usage-limit-manager.json`). Uninstalling the extension doesn't delete this file.
 
 ## Settings
@@ -31,11 +60,21 @@ State is kept in `<AW_DATA_DIR>/usage-limit-manager.json` (by default `~/.agent-
 Under **Settings → Extensions → Usage Limit Manager**:
 
 - **Refresh every (minutes):** default 2.
-- **Warn at (%):** when the badge and amber meters start. Default 75.
+- **Warn at (%):** when the badge, amber meters and first alert start. Default 75.
+- **Auto-pause at (%):** pause every working Claude session when the 5-hour limit reaches this. Empty (the default) turns it off.
+- **Your plan's monthly price ($):** used by the value meter. Default 20 (Pro).
 
 ## Install
 
-In Agent Wrangler, open **Settings → Extensions → + Add extension → Git URL**, paste this repository's `https://` URL, and consent to its one capability, `board:rebuild`.
+In Agent Wrangler, open **Settings → Extensions → + Add extension → Git URL**, paste this repository's `https://` URL, and consent to the capabilities it asks for:
+
+| Capability | What it's for |
+| --- | --- |
+| `board:rebuild` | Refreshing the board straight after a change |
+| `usage:read` | The value meter |
+| `links:read` | PR states for the hungriest sessions |
+| `sessions:interrupt` | Pausing a working session (one Escape) |
+| `deliver` | Waking a paused session after the reset |
 
 ## Develop
 

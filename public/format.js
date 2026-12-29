@@ -35,6 +35,7 @@ export const clock = (ms) => clockFmt.format(new Date(ms));
 export function forecastText(fc, now) {
   if (!fc) return '';
   if (fc.percent >= 100) return `Limit reached. Resets in ${formatDuration(fc.resetsAt - now)}.`;
+  if (fc.early) return `Early in the window: ${Math.round(fc.percent)}% so far. A forecast follows once there's more to go on.`;
   if (fc.hitsAt != null) {
     const early = fc.resetsAt - fc.hitsAt;
     return `At this pace you run out around ${clock(fc.hitsAt)}, ${formatDuration(early)} before it resets.`;
@@ -47,6 +48,18 @@ export function ago(ms, now) {
   if (ms == null) return 'never';
   const d = now - ms;
   return d < MINUTE ? 'just now' : `${formatDuration(d)} ago`;
+}
+
+export function money(n) {
+  if (n == null || !Number.isFinite(n)) return '–';
+  return n >= 100 ? `$${Math.round(n).toLocaleString()}` : `$${n.toFixed(2)}`;
+}
+
+// "7×" or "0.4×": API-equivalent spend against the plan price.
+export function multiple(spend, plan) {
+  if (!(spend > 0) || !(plan > 0)) return null;
+  const m = spend / plan;
+  return m >= 10 ? `${Math.round(m)}×` : `${m.toFixed(1)}×`;
 }
 
 export function pct(n) {
