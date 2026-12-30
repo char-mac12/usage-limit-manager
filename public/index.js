@@ -6,7 +6,7 @@
 // (api.state()), which the deck half publishes on every rebuild. Every string
 // goes in through textContent.
 import { formatDuration, toneFor, elapsedFraction, forecastText, ago, pct, clock, money, multiple } from './format.js';
-import { windowChart, heatmap, modelBar } from './charts.js';
+import { windowChart, heatmap } from './charts.js';
 import { decideAlerts, emptyMemory } from './alerts.js';
 import { weekTimeline, weekSummary, taskTotalsList } from './week.js';
 
@@ -171,48 +171,95 @@ function budgetEditor(task, budget, api, done) {
   return box;
 }
 
-function shareRows(share, { withSessions, budgets, api, ui }) {
-  const list = el('div', 'ulm-shares');
+// Who used a window: one stacked bar on the same 0–100% scale as the meter,
+// so the parts visibly add up to what's been used, then a table with one row
+// per task (sessions on a line under it) and, for the 5-hour window, budgets.
+const SEGMENTS = 6;
+function breakdown(share, { limit, total, colors = new Map(), withSessions = false, budgets = null, api = null, ui = null }) {
+  const wrap = el('div', 'ulm-breakdown');
   const budgetOf = new Map((budgets || []).map((b) => [b.taskId, b]));
-  // Bars are drawn against the whole limit, like the meters: a full bar is 100%.
-  const max = 100;
-  const row = (name, value, cls = '', extra = null, mark = null) => {
-    const r = el('div', `ulm-share ${cls}`);
-    const bar = el('div', 'ulm-share-bar');
-    const fill = el('div', 'ulm-share-fill');
-    fill.style.width = `${Math.min(100, (value / max) * 100)}%`;
-    bar.append(fill);
-    if (mark != null) {
-      const m = el('div', 'ulm-share-mark');
-      m.style.left = `${(mark / max) * 100}%`;
-      bar.append(m);
-    }
-    r.append(el('span', 'ulm-share-name', name), bar, el('span', 'ulm-share-pct', pct(value)));
-    r.append(extra || el('span'));
-    return r;
-  };
   // Tasks with a budget but no use yet still get a row, so the budget shows.
   const tasks = [...share.tasks];
   if (budgets) for (const b of budgets) if (!tasks.some((t) => t.taskId === b.taskId)) tasks.push({ taskId: b.taskId, name: b.name, pct: 0, sessions: [] });
+  const parts = tasks.filter((t) => t.pct > 0).map((t, i) => ({ ...t, cls: `c${(colors.get(t.taskId) ?? i) % SEGMENTS}` }));
+  const others = [];
+  if (share.outside > 0) others.push({ name: 'Outside Agent Wrangler', pct: share.outside, cls: 'is-other', note: 'Used while nothing on the board was spending: claude.ai, another machine and so on.' });
+  if (share.untracked > 0) others.push({ name: 'Before tracking started', pct: share.untracked, cls: 'is-untracked', note: 'Used before the extension first saw this window.' });
+  const used = total ?? [...parts, ...others].reduce((a, p) => a + p.pct, 0);
+
+  const head = el('div', 'ulm-bd-head');
+  head.append(el('strong', null, `${pct(used)} of the ${limit} used`), el('span', 'ulm-bd-sub', used > 0 ? ' so far. Who used it:' : ' so far.'));
+  wrap.append(head);
+  const bar = el('div', 'ulm-bd-bar');
+  for (const p of [...parts, ...others]) {
+    const seg = el('span', `ulm-bd-seg ${p.cls}`);
+    seg.style.width = `${Math.min(100, p.pct)}%`;
+    seg.title = `${p.name}: ${pct(p.pct)}`;
+    bar.append(seg);
+  }
+  wrap.append(bar);
+  const models = (share.models || []).filter((m) => m.pct > 0);
+  const modelTotal = models.reduce((a, m) => a + m.pct, 0);
+  if (models.length && modelTotal > 0) {
+    wrap.append(el('div', 'ulm-bd-models', `By model: ${models.map((m) => `${m.name} ${Math.round((m.pct / modelTotal) * 100)}%`).join(' · ')} of what was used`));
+  }
+  if (!parts.length && !others.length && !budgets?.length) return wrap;
+
+  const table = el('div', `ulm-bd-table${budgets ? ' has-budgets' : ''}`);
+  const th = el('div', 'ulm-bd-row is-header');
+  th.append(el('span', null, 'Task'), el('span', 'ulm-bd-num', 'Used'));
+  if (budgets) {
+    const bh = el('span', 'ulm-bd-budget', 'Budget');
+    bh.title = 'A task\'s share of one 5-hour window. Passing it warns you, or pauses the task\'s sessions until the reset.';
+    th.append(bh);
+  }
+  table.append(th);
+  const row = (p, budgetCell) => {
+    const r = el('div', `ulm-bd-row ${p.cls || ''}`);
+    const name = el('span', 'ulm-bd-name');
+    name.append(el('span', `ulm-bd-swatch ${p.cls || 'is-none'}`), el('span', 'ulm-bd-label', p.name));
+    if (p.note) name.title = p.note;
+    r.append(name, el('span', 'ulm-bd-num', pct(p.pct)));
+    if (budgets) r.append(budgetCell || el('span'));
+    return r;
+  };
   for (const t of tasks) {
-    const b = budgetOf.get(t.taskId);
-    let extra = null;
+    const p = parts.find((x) => x.taskId === t.taskId) || { ...t, cls: '' };
+    let cell = null;
     if (budgets) {
-      extra = el('span', 'ulm-budget');
+      const b = budgetOf.get(t.taskId);
+      cell = el('span', 'ulm-bd-budget');
       if (ui.editing === t.taskId) {
-        extra.append(budgetEditor(t, b, api, () => { ui.editing = null; ui.render(); }));
+        cell.append(budgetEditor(t, b, api, () => { ui.editing = null; ui.render(); }));
+      } else if (b) {
+        const meter = el('button', `ulm-bd-bmeter${b.over ? ' is-over' : ''}`);
+        meter.type = 'button';
+        meter.title = 'Change or remove this budget';
+        const track = el('span', 'ulm-bd-btrack');
+        const fill = el('span', 'ulm-bd-bfill');
+        fill.style.width = `${Math.min(100, (t.pct / b.budget) * 100)}%`;
+        track.append(fill);
+        meter.append(track, el('span', 'ulm-bd-btext', `${b.over ? '⚠ ' : ''}${pct(t.pct)} of ${b.budget}% · ${b.action === 'pause' ? 'pauses' : 'warns'}`));
+        meter.addEventListener('click', (e) => { e.stopPropagation(); ui.editing = t.taskId; ui.render(); });
+        cell.append(meter);
       } else {
-        const label = b ? `${b.over ? '⚠ ' : ''}${b.budget}% ${b.action === 'pause' ? 'cap' : 'budget'}` : 'Set budget';
-        extra.append(button(label, `ghost ulm-small ulm-budget-btn${b?.over ? ' is-over' : ''}${b ? '' : ' is-unset'}`, () => { ui.editing = t.taskId; ui.render(); }));
+        cell.append(button('Set budget', 'ghost ulm-small ulm-budget-btn is-unset', () => { ui.editing = t.taskId; ui.render(); }));
       }
     }
-    list.append(row(t.name, t.pct, `is-task${b?.over ? ' is-over' : ''}`, extra, b ? b.budget : null));
-    if (withSessions) for (const sess of t.sessions.slice(0, 5)) list.append(row(sess.label, sess.pct, 'is-session'));
+    table.append(row(p, cell));
+    if (withSessions && t.sessions.length > 1) {
+      const line = el('div', 'ulm-bd-sessions');
+      const shown = t.sessions.slice(0, 4).map((x) => `${x.label} ${pct(x.pct)}`);
+      if (t.sessions.length > 4) shown.push(`${t.sessions.length - 4} more`);
+      line.textContent = shown.join(' · ');
+      table.append(line);
+    } else if (withSessions && t.sessions.length === 1 && t.sessions[0].label !== t.name) {
+      table.append(el('div', 'ulm-bd-sessions', `all from ${t.sessions[0].label}`));
+    }
   }
-  if (share.outside > 0) list.append(row('Outside Agent Wrangler', share.outside, 'is-other'));
-  if (share.untracked > 0) list.append(row('Before tracking started', share.untracked, 'is-other'));
-  if (!list.childElementCount) list.append(el('p', 'ulm-empty', 'Nothing used yet in this window.'));
-  return list;
+  for (const o of others) table.append(row(o));
+  wrap.append(table);
+  return wrap;
 }
 
 function hungriest(s) {
@@ -340,13 +387,17 @@ function render(root, api, ui) {
   page.append(section('Live now', 'Sessions using the limit right now, and how fast (share of the 5-hour limit per hour, over the last 15 minutes).', liveSection(s, api)));
   if (s.queue?.length) page.append(section('Paused until the reset', 'These are woken with a message when the window resets.', queueSection(s, api)));
 
+  // One colour per task in both sections: tasks in order of first appearance.
+  const colors = new Map();
+  for (const t of [...s.thisWindow.tasks, ...s.thisWeek.tasks]) if (!colors.has(t.taskId)) colors.set(t.taskId, colors.size);
+  const fivePct = s.latest?.windows?.find((w) => w.key === 'five_hour')?.percent;
+  const weekPct = s.latest?.windows?.find((w) => w.key === 'seven_day')?.percent;
   page.append(section(
     'Who used this window',
-    'Share of the 5-hour limit each task and session used, estimated from what each was spending. Set a budget to be warned, or have the task paused, when it passes its share.',
-    modelBar(s.thisWindow.models || []),
-    shareRows(s.thisWindow, { withSessions: true, budgets: s.budgets || [], api, ui }),
+    'Estimated by splitting each rise in the limit between the sessions spending at the time.',
+    breakdown(s.thisWindow, { limit: '5-hour limit', total: fivePct, colors, withSessions: true, budgets: s.budgets || [], api, ui }),
   ));
-  page.append(section('Who used this week', null, shareRows(s.thisWeek, { withSessions: false })));
+  page.append(section('Who used this week', null, breakdown(s.thisWeek, { limit: 'weekly limit', total: weekPct, colors })));
   page.append(section('Hungriest sessions this week', 'And the pull requests each one opened.', hungriest(s)));
   const ww = s.weekWindows || [];
   page.append(section(

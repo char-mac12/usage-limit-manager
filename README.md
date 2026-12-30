@@ -23,13 +23,10 @@ On a subscription, the real limit isn't money: it's the **5-hour** and **weekly*
 - **Charts of the current 5-hour window and the current week:** used % over time, with a dotted projection to the reset and the warning and 100% lines.
 - **Live now:** the sessions using the limit right now and how fast (% per hour), each with a **Pause until reset** button.
 - **Paused until the reset:** sessions waiting for the window to refresh, with **Resume now** and **Forget**.
-- **Who used this window:**
-  - A split by model (Opus, Sonnet and so on).
-  - Each task and session's share of the limit.
-  - A **budget** per task. Set it from a task row: a share of a 5-hour window, set to **Warn** or **Pause**.
-- **Who used this week:** the share of the weekly limit each task used.
+- **Who used this window:** one bar showing how much of the 5-hour limit has gone, split by task, so the parts add up to the total. Under it, a table of each task's share (with the sessions behind it) and the split by model. Each task can have a **budget**: a share of one 5-hour window that either **warns** you or **pauses** the task when it's passed. The table shows progress against it ("19% of 30% · warns").
+- **Who used this week:** the same for the weekly limit.
 
-![Live now, who used this window with budgets, and who used this week](docs/who.png)
+![Live now, and who used this window and this week, with task budgets](docs/who.png)
 
 - **Hungriest sessions this week**, with the pull requests each one opened and how many merged. These are read from the session's own transcript, so they're found even when Agent Wrangler didn't record a PR link.
 
