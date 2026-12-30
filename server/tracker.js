@@ -173,7 +173,7 @@ function closeWeek(state, bucket) {
 
 // Book one window's movement since the last sample. Returns { reset, shares }:
 // whether a window we already knew rolled over, and this interval's per-card rise.
-function advanceBucket(state, key, win, board) {
+function advanceBucket(state, key, win, board, now) {
   let bucket = state.buckets[key];
   const isNew = !bucket || win.resetsAt == null || Math.abs(bucket.resetsAt - win.resetsAt) > SAME_WINDOW_MS;
   if (isNew) {
@@ -181,6 +181,7 @@ function advanceBucket(state, key, win, board) {
     // Whatever was used before we first saw this window can't be attributed.
     state.buckets[key] = bucketShape({
       resetsAt: win.resetsAt,
+      since: now,
       untracked: win.percent,
       lastPct: win.percent,
       peak: win.percent,
@@ -234,7 +235,7 @@ export function recordFetch(state, res, board, now) {
   let weekReset = false;
   for (const win of res.windows) {
     if (!(win.key in state.buckets)) continue;
-    const r = advanceBucket(state, win.key, win, board);
+    const r = advanceBucket(state, win.key, win, board, now);
     if (win.key === 'seven_day') weekReset = r.reset;
     if (win.key !== 'five_hour') continue;
     fiveHourReset = r.reset;
@@ -311,7 +312,7 @@ export function forecast(state, key, now) {
   };
 }
 
-function taskName(id, names, state) {
+export function taskName(id, names, state) {
   return id === ADHOC ? 'Unassigned' : (names[id] || state.taskNames[id] || 'Archived task');
 }
 
@@ -334,6 +335,18 @@ function shareList(bucket, state, names) {
     .filter((m) => m.pct > 0)
     .sort((a, b) => b.pct - a.pct);
   return { tasks, outside: round1(bucket.outside), untracked: round1(bucket.untracked), models };
+}
+
+// When tracking of a window began. Buckets made before this was recorded
+// fall back to the first hour the extension saw a rise in that window.
+export function trackedSince(state, key) {
+  const b = state.buckets[key];
+  if (!b) return null;
+  if (Number.isFinite(b.since)) return b.since;
+  const win = state.latest?.windows?.find((w) => w.key === key);
+  const start = (b.resetsAt ?? 0) - (win?.windowMs ?? (key === 'five_hour' ? 5 : 168) * 3_600_000);
+  const hours = Object.keys(state.hourly || {}).map(Number).filter((h) => h >= start).sort((a, b) => a - b);
+  return hours.length ? hours[0] : null;
 }
 
 // Each card's share of the limit per hour over the last few minutes, for the

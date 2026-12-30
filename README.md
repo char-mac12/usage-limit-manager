@@ -61,7 +61,7 @@ Each session is paused at most once per window, so you can carry on by hand.
 
 ## How shares are worked out
 
-Anthropic reports usage for the whole account, not for each session. Every time the extension fetches the figures (every 2 minutes by default), it works out how much the limit went up since the last fetch and splits that rise between the Claude sessions that were spending during that time, in proportion to how much each one spent. If the limit went up while nothing on the board was spending, the rise counts as **Outside Agent Wrangler** (for example claude.ai chat, or another machine). Anything used before the extension first saw a window counts as **Before tracking started**. All per-session figures are estimates. A shorter refresh interval gives finer attribution.
+Anthropic reports usage for the whole account, not for each session. Every time the extension fetches the figures (every 2 minutes by default), it works out how much the limit went up since the last fetch and splits that rise between the Claude sessions that were spending during that time, in proportion to how much each one spent. If the limit went up while nothing on the board was spending, the rise counts as **Outside Agent Wrangler** (for example claude.ai chat, or another machine). Anything used before the extension first saw a window counts as **Before tracking started**. For the weekly limit, that part is then split between sessions by what each one spent in that stretch, according to Agent Wrangler's own daily spend records. Those figures are marked ≈. All per-session figures are estimates. A shorter refresh interval gives finer attribution.
 
 Codex sessions aren't counted. Their limits belong to a ChatGPT plan, which this extension doesn't read.
 

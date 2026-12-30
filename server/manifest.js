@@ -2,9 +2,10 @@ import { fileURLToPath } from 'node:url';
 import { fetchUsage } from './usage-api.js';
 import { UsageStore } from './store.js';
 import {
-  boardSnapshot, recordFetch, view, headroom, setBudget, enqueue, pausesDue, resumesDue,
+  boardSnapshot, recordFetch, view, headroom, setBudget, enqueue, pausesDue, resumesDue, trackedSince, taskName,
 } from './tracker.js';
 import { spendSummary } from './value.js';
+import { backfillUntracked } from './backfill.js';
 import { createProducedScanner, summarizeProduced } from './produced.js';
 
 // The extension manifest (agent-wrangler docs/extensions.md). `dir` is the repo
@@ -13,7 +14,7 @@ import { createProducedScanner, summarizeProduced } from './produced.js';
 export const dir = fileURLToPath(new URL('..', import.meta.url));
 
 export const ID = 'usage-limit-manager';
-export const VERSION = '0.2.5';
+export const VERSION = '0.2.6';
 export const STATE_KEY = 'usageLimitManager';
 export const DEFAULT_POLL_MINUTES = 2;
 export const DEFAULT_WARN_PERCENT = 75;
@@ -86,7 +87,9 @@ export function createPoller({ fetcher = fetchUsage, clock = () => Date.now() } 
 
   async function refreshSpend(host) {
     try {
-      spend = spendSummary(await host.usage.byCard(), new Date(clock()));
+      const rows = await host.usage.byCard();
+      spendRows = rows;
+      spend = spendSummary(rows, new Date(clock()));
     } catch (err) {
       host.log(`spend scan failed: ${err.message}`);
     }
@@ -141,6 +144,8 @@ export function createPoller({ fetcher = fetchUsage, clock = () => Date.now() } 
   };
 }
 
+// The latest host.usage.byCard() rows, for estimating pre-tracking use.
+let spendRows = null;
 const poller = createPoller();
 
 // What the week's hungriest sessions produced, read from their transcripts
@@ -195,6 +200,20 @@ function stateFor(host, graph) {
   for (const row of v.weekTop) {
     row.pr = row.onBoard ? prFor(host, row.sessionId) : null;
     row.produced = produced.get(row.sessionId) || null;
+  }
+  // Split the week's "before tracking started" by what each session spent then.
+  const state = host.stores.usage.state;
+  const week = state.buckets.seven_day;
+  const since = trackedSince(state, 'seven_day');
+  if (week && since && spendRows) {
+    const winMs = state.latest?.windows?.find((w) => w.key === 'seven_day')?.windowMs ?? 7 * 24 * 3_600_000;
+    v.thisWeek = backfillUntracked(v.thisWeek, {
+      rows: spendRows,
+      from: week.resetsAt - winMs,
+      to: since,
+      cards: { ...state.cards, ...board.cards },
+      taskName: (id) => taskName(id, board.taskNames, state),
+    });
   }
   return {
     ...v,

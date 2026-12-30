@@ -203,6 +203,10 @@ function breakdown(share, { limit, total, colors = new Map(), withSessions = fal
   if (models.length && modelTotal > 0) {
     wrap.append(el('div', 'ulm-bd-models', `By model: ${models.map((m) => `${m.name} ${Math.round((m.pct / modelTotal) * 100)}%`).join(' · ')} of what was used`));
   }
+  if (share.estimatedUntracked > 0) {
+    const when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    wrap.append(el('div', 'ulm-bd-models', `≈ ${pct(share.estimatedUntracked)} of this is from before tracking started (${when(share.estimatedFrom)} – ${when(share.estimatedTo)}), split by what each session spent then according to Agent Wrangler's records. Figures marked ≈ include that estimate.`));
+  }
   if (!parts.length && !others.length && !budgets?.length) return wrap;
 
   const table = el('div', `ulm-bd-table${budgets ? ' has-budgets' : ''}`);
@@ -219,7 +223,9 @@ function breakdown(share, { limit, total, colors = new Map(), withSessions = fal
     const name = el('span', 'ulm-bd-name');
     name.append(el('span', `ulm-bd-swatch ${p.cls || 'is-none'}`), el('span', 'ulm-bd-label', p.name));
     if (p.note) name.title = p.note;
-    r.append(name, el('span', 'ulm-bd-num', pct(p.pct)));
+    const num = el('span', 'ulm-bd-num', `${p.estimated ? '≈' : ''}${pct(p.pct)}`);
+    if (p.estimated) num.title = `${pct(p.estimated)} of this is estimated from before tracking started`;
+    r.append(name, num);
     if (budgets) r.append(budgetCell || el('span'));
     return r;
   };
@@ -249,7 +255,7 @@ function breakdown(share, { limit, total, colors = new Map(), withSessions = fal
     table.append(row(p, cell));
     if (withSessions && t.sessions.length > 1) {
       const line = el('div', 'ulm-bd-sessions');
-      const shown = t.sessions.slice(0, 4).map((x) => `${x.label} ${pct(x.pct)}`);
+      const shown = t.sessions.slice(0, 4).map((x) => `${x.label} ${x.estimated ? '≈' : ''}${pct(x.pct)}`);
       if (t.sessions.length > 4) shown.push(`${t.sessions.length - 4} more`);
       line.textContent = shown.join(' · ');
       table.append(line);
@@ -397,7 +403,7 @@ function render(root, api, ui) {
     'Estimated by splitting each rise in the limit between the sessions spending at the time.',
     breakdown(s.thisWindow, { limit: '5-hour limit', total: fivePct, colors, withSessions: true, budgets: s.budgets || [], api, ui }),
   ));
-  page.append(section('Who used this week', null, breakdown(s.thisWeek, { limit: 'weekly limit', total: weekPct, colors })));
+  page.append(section('Who used this week', null, breakdown(s.thisWeek, { limit: 'weekly limit', total: weekPct, colors, withSessions: true })));
   page.append(section('Hungriest sessions this week', 'And the pull requests each one opened.', hungriest(s)));
   const ww = s.weekWindows || [];
   page.append(section(
